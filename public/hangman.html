@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hangman Game</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container game-container">
+        <header class="game-header">
+            <button class="back-btn" onclick="window.location.href='menu.html'">← Back to Menu</button>
+            <h1>Hangman</h1>
+            <div class="user-info">
+                <span id="welcomeUser">Player</span>
+                <button id="logoutBtn" class="logout-btn">Logout</button>
+            </div>
+        </header>
+        
+        <p class="subtitle">Guess the word before the hangman is complete!</p>
+        
+        <div class="game-area">
+            <div class="hangman-container">
+                <canvas id="hangmanCanvas" width="200" height="250"></canvas>
+            </div>
+            
+            <div class="word-display" id="wordDisplay"></div>
+            
+            <div class="guesses">
+                <p>Wrong Guesses: <span id="wrongGuesses" class="wrong-letters"></span></p>
+                <p>Guesses Left: <span id="guessesLeft">6</span></p>
+            </div>
+            
+            <div class="keyboard" id="keyboard"></div>
+            
+            <div class="message" id="message"></div>
+            
+            <div class="game-controls">
+                <button class="btn-new-game" id="newGameBtn">🎮 New Game</button>
+                <button class="btn-new-game btn-back" onclick="window.location.href='menu.html'">← Back to Menu</button>
+            </div>
+        </div>
+    </div>
+    
+    <div class="animation-container" id="animationContainer"></div>
+    
+    <script src="hangman.js"></script>
+</body>
+</html>

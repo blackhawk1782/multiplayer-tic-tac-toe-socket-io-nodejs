@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Game Portal - Menu</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container menu-container">
+        <header class="menu-header">
+            <h1>🎮 Game Portal</h1>
+            <div class="user-info">
+                <span id="welcomeUser">Welcome, Player!</span>
+                <button id="logoutBtn" class="logout-btn">Logout</button>
+            </div>
+        </header>
+        
+        <h2 class="menu-title">Choose Your Game</h2>
+        
+        <div class="game-cards">
+            <div class="game-card" onclick="window.location.href='hangman.html'">
+                <div class="game-icon">🎯</div>
+                <h3>Hangman</h3>
+                <p>Guess the word before the hangman is complete! Test your vocabulary skills with words from various categories.</p>
+                <button class="play-btn">Play Hangman</button>
+            </div>
+            
+            <div class="game-card" onclick="window.location.href='tictactoe.html'">
+                <div class="game-icon">⭕</div>
+                <h3>Tic Tac Toe</h3>
+                <p>Classic strategy game! Play against a friend and get three in a row to win. X goes first!</p>
+                <button class="play-btn">Play Tic Tac Toe</button>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        // Check if user is logged in
+        const currentUser = sessionStorage.getItem('currentUser');
+        if (!currentUser) {
+            window.location.href = 'index.html';
+        } else {
+            document.getElementById('welcomeUser').textContent = `Welcome, ${currentUser}!`;
+        }
+        
+        // Logout functionality
+        document.getElementById('logoutBtn').addEventListener('click', function() {
+            sessionStorage.removeItem('currentUser');
+            window.location.href = 'index.html';
+        });
+    </script>
+</body>
+</html>
