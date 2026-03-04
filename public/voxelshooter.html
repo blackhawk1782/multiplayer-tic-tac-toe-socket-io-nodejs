@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🎮 Voxel Shooter - Game Portal</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            overflow: hidden;
+            background: #1a1a2e;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        #gameCanvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+        }
+
+        #ui {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 100;
+        }
+
+        #crosshair {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 20px;
+            height: 20px;
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+        }
+
+        #crosshair::before,
+        #crosshair::after {
+            content: '';
+            position: absolute;
+            background: rgba(255, 255, 255, 0.8);
+        }
+
+        #crosshair::before {
+            width: 2px;
+            height: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+        }
+
+        #crosshair::after {
+            width: 20px;
+            height: 2px;
+            top: 50%;
+            transform: translateY(-50%);
+        }
+
+        #hud {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            right: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+        }
+
+        #health {
+            background: rgba(0, 0, 0, 0.7);
+            padding: 15px 25px;
+            border-radius: 10px;
+            border: 2px solid #ff4444;
+        }
+
+        #healthBar {
+            width: 200px;
+            height: 20px;
+            background: #333;
+            border-radius: 10px;
+            overflow: hidden;
+            margin-top: 10px;
+        }
+
+        #healthFill {
+            height: 100%;
+            background: linear-gradient(90deg, #ff4444, #ff6666);
+            width: 100%;
+            transition: width 0.3s ease;
+        }
+
+        #ammo {
+            background: rgba(0, 0, 0, 0.7);
+            padding: 15px 25px;
+            border-radius: 10px;
+            border: 2px solid #44ff44;
+            color: #44ff44;
+            font-size: 24px;
+            font-weight: bold;
+        }
+
+        #score {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 15px 25px;
+            border-radius: 10px;
+            border: 2px solid #ffd700;
+            color: #ffd700;
+            font-size: 20px;
+            font-weight: bold;
+        }
+
+        #killFeed {
+            position: absolute;
+            top: 80px;
+            right: 20px;
+            max-width: 300px;
+        }
+
+        .killMessage {
+            background: rgba(0, 0, 0, 0.6);
+            padding: 8px 15px;
+            margin-bottom: 5px;
+            border-radius: 5px;
+            color: white;
+            font-size: 14px;
+            animation: fadeOut 3s forwards;
+        }
+
+        @keyframes fadeOut {
+            0%, 70% { opacity: 1; }
+            100% { opacity: 0; }
+        }
+
+        #minimap {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            width: 150px;
+            height: 150px;
+            background: rgba(0, 0, 0, 0.7);
+            border: 2px solid #444;
+            border-radius: 10px;
+        }
+
+        #weapon {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 0, 0, 0.7);
+            padding: 10px 20px;
+            border-radius: 10px;
+            border: 2px solid #4488ff;
+            color: #4488ff;
+            font-weight: bold;
+        }
+
+        #respawnScreen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.9);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+            pointer-events: auto;
+            z-index: 200;
+        }
+
+        #respawnScreen h1 {
+            color: #ff4444;
+            font-size: 48px;
+            margin-bottom: 20px;
+        }
+
+        #respawnButton {
+            padding: 15px 40px;
+            font-size: 24px;
+            background: linear-gradient(45deg, #4488ff, #44ff44);
+            border: none;
+            border-radius: 10px;
+            color: white;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+
+        #respawnButton:hover {
+            transform: scale(1.1);
+        }
+
+        #instructions {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.85);
+            padding: 30px;
+            border-radius: 15px;
+            border: 2px solid #4488ff;
+            color: white;
+            text-align: center;
+            pointer-events: auto;
+        }
+
+        #instructions h2 {
+            color: #4488ff;
+            margin-bottom: 20px;
+        }
+
+        #instructions p {
+            margin: 10px 0;
+            font-size: 16px;
+        }
+
+        #startButton {
+            margin-top: 20px;
+            padding: 12px 30px;
+            font-size: 18px;
+            background: linear-gradient(45deg, #4488ff, #44ff44);
+            border: none;
+            border-radius: 8px;
+            color: white;
+            cursor: pointer;
+        }
+
+        #backButton {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            padding: 10px 20px;
+            background: rgba(0, 0, 0, 0.7);
+            border: 2px solid #fff;
+            border-radius: 8px;
+            color: white;
+            cursor: pointer;
+            text-decoration: none;
+            pointer-events: auto;
+            font-size: 16px;
+        }
+
+        #backButton:hover {
+            background: rgba(255, 255, 255, 0.2);
+        }
+
+        /* Player Settings Menu */
+        #playerSettings {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.9);
+            padding: 30px;
+            border-radius: 15px;
+            border: 2px solid #4488ff;
+            color: white;
+            min-width: 350px;
+            pointer-events: auto;
+            z-index: 300;
+            display: none;
+        }
+
+        #playerSettings h2 {
+            color: #4488ff;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+
+        .setting-group {
+            margin-bottom: 20px;
+        }
+
+        .setting-group label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: bold;
+        }
+
+        .setting-group input[type="range"] {
+            width: 100%;
+            margin-bottom: 5px;
+        }
+
+        .setting-group .value {
+            text-align: right;
+            color: #4488ff;
+            font-size: 14px;
+        }
+
+        .setting-group input[type="color"] {
+            width: 100%;
+            height: 40px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+
+        #settingsButtons {
+            display: flex;
+            gap: 10px;
+            margin-top: 25px;
+        }
+
+        #settingsButtons button {
+            flex: 1;
+            padding: 12px;
+            font-size: 16px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+
+        #settingsButtons button:hover {
+            transform: scale(1.05);
+        }
+
+        #applySettings {
+            background: linear-gradient(45deg, #4488ff, #44ff44);
+            color: white;
+        }
+
+        #resetSettings {
+            background: #444;
+            color: white;
+        }
+
+        #settingsToggle {
+            position: absolute;
+            top: 20px;
+            left: 180px;
+            padding: 10px 20px;
+            background: rgba(0, 0, 0, 0.7);
+            border: 2px solid #4488ff;
+            border-radius: 8px;
+            color: white;
+            cursor: pointer;
+            pointer-events: auto;
+            font-size: 16px;
+        }
+
+        #settingsToggle:hover {
+            background: rgba(68, 136, 255, 0.3);
+        }
+    </style>
+</head>
+<body>
+    <div id="gameCanvas"></div>
+    
+    <div id="ui">
+        <a href="/menu" id="backButton">← Back to Menu</a>
+        <button id="settingsToggle">⚙️ Settings</button>
+        
+        <div id="crosshair"></div>
+        
+        <div id="score">Kills: <span id="killCount">0</span></div>
+        
+        <div id="killFeed"></div>
+        
+        <div id="hud">
+            <div id="health">
+                <div>Health</div>
+                <div id="healthBar">
+                    <div id="healthFill"></div>
+                </div>
+            </div>
+            
+            <div id="weapon">Voxel Blaster</div>
+            
+            <div id="ammo">
+                <span id="ammoCount">30</span> / <span id="ammoTotal">90</span>
+            </div>
+        </div>
+        
+        <canvas id="minimap"></canvas>
+    </div>
+    
+    <div id="respawnScreen">
+        <h1>You Died!</h1>
+        <button id="respawnButton">Respawn</button>
+    </div>
+    
+    <div id="instructions">
+        <h2>🎮 Voxel Shooter</h2>
+        <p><strong>WASD</strong> - Move</p>
+        <p><strong>Mouse</strong> - Aim</p>
+        <p><strong>Click</strong> - Shoot</p>
+        <p><strong>Space</strong> - Jump</p>
+        <p><strong>R</strong> - Reload</p>
+        <p><strong>ESC</strong> - Release Mouse</p>
+        <p>Click Start to Play!</p>
+        <button id="startButton">Start Game</button>
+    </div>
+
+    <!-- Player Settings Menu -->
+    <div id="playerSettings">
+        <h2>👤 Player Settings</h2>
+        
+        <div class="setting-group">
+            <label>Height Offset (Y position)</label>
+            <input type="range" id="heightOffset" min="-2" max="2" step="0.1" value="1">
+            <div class="value" id="heightOffsetValue">1.0</div>
+        </div>
+
+        <div class="setting-group">
+            <label>Body Scale</label>
+            <input type="range" id="bodyScale" min="0.5" max="2" step="0.1" value="1">
+            <div class="value" id="bodyScaleValue">1.0x</div>
+        </div>
+
+        <div class="setting-group">
+            <label>Rotation Offset (Facing)</label>
+            <input type="range" id="rotationOffset" min="-180" max="180" step="15" value="0">
+            <div class="value" id="rotationOffsetValue">0°</div>
+        </div>
+
+        <div class="setting-group">
+            <label>Enemy Body Color</label>
+            <input type="color" id="enemyBodyColor" value="#ff4444">
+        </div>
+
+        <div class="setting-group">
+            <label>Enemy Head Color</label>
+            <input type="color" id="enemyHeadColor" value="#ff5555">
+        </div>
+
+        <div id="settingsButtons">
+            <button id="applySettings">Apply</button>
+            <button id="resetSettings">Reset</button>
+        </div>
+    </div>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script type="module" src="voxelshooter.js"></script>
+</body>
+</html>

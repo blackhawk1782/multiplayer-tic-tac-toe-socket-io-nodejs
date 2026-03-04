@@ -80,6 +80,10 @@ app.get('/tictactoe', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'tictactoe.html'));
 });
 
+app.get('/voxelshooter', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'voxelshooter.html'));
+});
+
 // API: Login
 app.post('/api/login', (req, res) => {
     const { username } = req.body;
@@ -345,34 +349,107 @@ app.post('/api/tictactoe/move', requireAuth, (req, res) => {
     });
 });
 
-// Socket.IO for multiplayer Tic Tac Toe
+// Socket.IO for multiplayer games
+
+// Track all connected sockets
+const connectedSockets = new Map();
+
+// Voxel Shooter players
+const voxelPlayers = new Map();
 
 // Middleware to log all socket events
 io.use((socket, next) => {
     const timestamp = new Date().toISOString();
-    console.log(`[${timestamp}] Socket middleware - Connection attempt: ${socket.id}, Transport: ${socket.conn.transport.name}, Origin: ${socket.handshake.headers.origin || 'N/A'}`);
+    console.log(`[${timestamp}] ============================================`);
+    console.log(`[${timestamp}] 🟡 SOCKET CONNECTION ATTEMPT`);
+    console.log(`[${timestamp}] ============================================`);
+    console.log(`[${timestamp}] Socket ID: ${socket.id}`);
+    console.log(`[${timestamp}] Transport: ${socket.conn.transport.name}`);
+    console.log(`[${timestamp}] Origin: ${socket.handshake.headers.origin || 'N/A'}`);
+    console.log(`[${timestamp}] IP Address: ${socket.handshake.address}`);
+    console.log(`[${timestamp}] ============================================`);
     next();
 });
 
 io.on('connection', (socket) => {
     const connectionTime = new Date().toISOString();
-    console.log(`[${connectionTime}] Socket connected: ${socket.id} - Total clients: ${io.engine.clientsCount}, Transport: ${socket.conn.transport.name}`);
-    
-    // Log connection details
-    console.log(`[${connectionTime}] Connection details - Socket: ${socket.id}, IP: ${socket.handshake.address}, User-Agent: ${socket.handshake.headers['user-agent']?.substring(0, 50) || 'N/A'}`);
+    console.log(`[${connectionTime}] ============================================`);
+    console.log(`[${connectionTime}] 🟢 SOCKET CONNECTED SUCCESSFULLY`);
+    console.log(`[${connectionTime}] ============================================`);
+    console.log(`[${connectionTime}] Socket ID: ${socket.id}`);
+    console.log(`[${connectionTime}] Total Connected Clients: ${io.engine.clientsCount}`);
+    console.log(`[${connectionTime}] Transport: ${socket.conn.transport.name}`);
+    console.log(`[${connectionTime}] IP Address: ${socket.handshake.address}`);
+    console.log(`[${connectionTime}] User-Agent: ${socket.handshake.headers['user-agent']?.substring(0, 80) || 'N/A'}`);
+    console.log(`[${connectionTime}] ============================================`);
     
     // Handle connection errors
     socket.on('connect_error', (error) => {
         const timestamp = new Date().toISOString();
-        console.error(`[${timestamp}] Socket connection error: ${socket.id}, Error: ${error.message}`);
+        console.error(`[${timestamp}] ============================================`);
+        console.error(`[${timestamp}] 🔴 SOCKET CONNECTION ERROR`);
+        console.error(`[${timestamp}] ============================================`);
+        console.error(`[${timestamp}] Socket ID: ${socket.id}`);
+        console.error(`[${timestamp}] Error Message: ${error.message}`);
+        console.error(`[${timestamp}] Error Stack: ${error.stack?.substring(0, 200) || 'N/A'}`);
+        console.error(`[${timestamp}] ============================================`);
+    });
+    
+    // Handle reconnect attempts
+    socket.on('reconnect_attempt', (attemptNumber) => {
+        const timestamp = new Date().toISOString();
+        console.log(`[${timestamp}] 🔄 Reconnect attempt - Socket: ${socket.id}, Attempt: ${attemptNumber}`);
+    });
+    
+    // Handle successful reconnect
+    socket.on('reconnect', (attemptNumber) => {
+        const timestamp = new Date().toISOString();
+        console.log(`[${timestamp}] ✅ Reconnect successful - Socket: ${socket.id}, After ${attemptNumber} attempts`);
+    });
+    
+    // Handle reconnect failure
+    socket.on('reconnect_failed', () => {
+        const timestamp = new Date().toISOString();
+        console.error(`[${timestamp}] ❌ Reconnect failed - Socket: ${socket.id}`);
     });
     
     // Log all incoming events for debugging
+    const originalOn = socket.on;
+    socket.on = function(event, handler) {
+        if (event !== 'disconnect' && event !== 'connect_error') {
+            const wrappedHandler = function(...args) {
+                const timestamp = new Date().toISOString();
+                const dataPreview = args.length > 0 ? JSON.stringify(args[0]).substring(0, 200) : 'no data';
+                console.log(`[${timestamp}] Incoming event - Socket: ${socket.id}, Event: ${event}, Data: ${dataPreview}`);
+                return handler.apply(this, args);
+            };
+            return originalOn.call(this, event, wrappedHandler);
+        }
+        return originalOn.call(this, event, handler);
+    };
+    
+    // Log all outgoing events
     const originalEmit = socket.emit;
     socket.emit = function(event, ...args) {
         const timestamp = new Date().toISOString();
-        console.log(`[${timestamp}] Outgoing event - Socket: ${socket.id}, Event: ${event}`);
+        const dataPreview = args.length > 0 ? JSON.stringify(args[0]).substring(0, 200) : 'no data';
+        console.log(`[${timestamp}] Outgoing event - Socket: ${socket.id}, Event: ${event}, Data: ${dataPreview}`);
         return originalEmit.apply(this, arguments);
+    };
+    
+    // Log when socket joins/leaves rooms
+    const originalJoin = socket.join;
+    socket.join = function(room) {
+        const timestamp = new Date().toISOString();
+        console.log(`[${timestamp}] Socket joining room - Socket: ${socket.id}, Room: ${room}`);
+        return originalJoin.apply(this, arguments);
+    };
+    
+    const originalLeave = socket.leave;
+    socket.leave = function(room) {
+        const timestamp = new Date().toISOString();
+        console.log(`[${timestamp}] Socket leaving room - Socket: ${socket.id}, Room: ${room}`);
+        return originalLeave.apply(this, arguments);
     };
     
     // Join a room
@@ -578,12 +655,142 @@ io.on('connection', (socket) => {
         socket.leave(roomId);
     });
     
+    // ============================================
+    // VOXEL SHOOTER EVENTS
+    // ============================================
+    
+    socket.on('joinGame', (data) => {
+        const timestamp = new Date().toISOString();
+        const { gameType, username } = data;
+        
+        console.log(`[${timestamp}] 🎮 joinGame event - Socket: ${socket.id}, GameType: ${gameType}, Username: ${username}`);
+        
+        if (gameType === 'voxelshooter') {
+            // Use provided username or generate one
+            const playerUsername = username || `Player_${socket.id.substr(0, 6)}`;
+            
+            // Add to voxel players
+            voxelPlayers.set(socket.id, {
+                id: socket.id,
+                username: playerUsername,
+                position: { x: 0, y: 3, z: 0 },
+                health: 100,
+                joinedAt: timestamp
+            });
+            
+            console.log(`[${timestamp}] ✅ Voxel Shooter player joined: ${socket.id}`);
+            console.log(`[${timestamp}] 📊 Total Voxel Shooter players: ${voxelPlayers.size}`);
+            
+            // Notify player they're in
+            socket.emit('joinedGame', {
+                gameType: 'voxelshooter',
+                playerId: socket.id,
+                existingPlayers: Array.from(voxelPlayers.entries())
+                    .filter(([id]) => id !== socket.id)
+                    .map(([id, player]) => ({
+                        id: id,
+                        username: player.username,
+                        position: player.position
+                    }))
+            });
+            
+            // Notify others
+            socket.broadcast.emit('playerJoined', {
+                id: socket.id,
+                username: voxelPlayers.get(socket.id).username,
+                position: { x: 0, y: 3, z: 0 }
+            });
+        }
+    });
+    
+    socket.on('playerMove', (data) => {
+        const player = voxelPlayers.get(socket.id);
+        if (player) {
+            player.position = data.position;
+            player.rotation = data.rotation;
+            
+            // Broadcast to other players
+            socket.broadcast.emit('playerMoved', {
+                id: socket.id,
+                position: data.position,
+                rotation: data.rotation
+            });
+        }
+    });
+    
+    socket.on('playerShoot', (data) => {
+        // Broadcast bullet to other players
+        socket.broadcast.emit('bulletFired', {
+            playerId: socket.id,
+            position: data.position,
+            direction: data.direction
+        });
+    });
+    
+    socket.on('playerHit', (data) => {
+        const timestamp = new Date().toISOString();
+        console.log(`[${timestamp}] 💥 Player hit - Shooter: ${socket.id}, Target: ${data.targetId}, Damage: ${data.damage}`);
+        
+        // Get shooter info
+        const shooter = voxelPlayers.get(socket.id);
+        const shooterName = shooter ? shooter.username : 'Unknown';
+        
+        io.to(data.targetId).emit('playerHit', {
+            damage: data.damage,
+            position: data.position,
+            killer: socket.id,
+            killerName: shooterName
+        });
+    });
+    
+    socket.on('playerDeath', (data) => {
+        const player = voxelPlayers.get(socket.id);
+        const killerId = data.killer;
+        
+        if (player) {
+            console.log(`[${new Date().toISOString()}] 💀 Player died: ${socket.id}, Killer: ${killerId || 'none'}`);
+            
+            // Get killer info if available
+            let killerName = 'Unknown';
+            if (killerId) {
+                const killer = voxelPlayers.get(killerId);
+                if (killer) {
+                    killerName = killer.username;
+                    console.log(`[${new Date().toISOString()}] 🎯 Kill by: ${killerId} (${killerName})`);
+                }
+            }
+            
+            io.emit('playerKilled', {
+                victim: socket.id,
+                victimName: player.username,
+                killer: killerId,
+                killerName: killerName
+            });
+        }
+    });
+    
+    socket.on('playerRespawn', (data) => {
+        const player = voxelPlayers.get(socket.id);
+        if (player) {
+            player.position = data.position;
+            player.health = 100;
+            console.log(`[${new Date().toISOString()}] 🔄 Player respawned: ${socket.id}`);
+        }
+    });
+    
     // Disconnect
     socket.on('disconnect', (reason) => {
         const timestamp = new Date().toISOString();
         console.log(`[${timestamp}] Socket disconnected: ${socket.id}, Reason: ${reason}, Total clients: ${io.engine.clientsCount}`);
         
-        // Clean up rooms
+        // Remove from voxel players
+        if (voxelPlayers.has(socket.id)) {
+            voxelPlayers.delete(socket.id);
+            console.log(`[${timestamp}] 🎮 Voxel Shooter player left: ${socket.id}`);
+            socket.broadcast.emit('playerLeft', { id: socket.id });
+        }
+        
+        // Clean up Tic Tac Toe rooms
         for (const roomId in tttRooms) {
             const room = tttRooms[roomId];
             const playerIndex = room.players.findIndex(p => p.id === socket.id);
@@ -607,8 +814,80 @@ io.on('connection', (socket) => {
     });
 });
 
+// API: Get server status and connected players
+app.get('/api/status', (req, res) => {
+    const timestamp = new Date().toISOString();
+    const status = {
+        timestamp: timestamp,
+        server: {
+            port: PORT,
+            uptime: process.uptime()
+        },
+        sockets: {
+            totalConnected: io.engine.clientsCount,
+            socketIds: Array.from(io.sockets?.sockets?.keys() || [])
+        },
+        games: {
+            tictactoe: {
+                rooms: Object.keys(tttRooms).length,
+                roomDetails: Object.entries(tttRooms).map(([id, room]) => ({
+                    roomId: id,
+                    players: room.players.map(p => ({ username: p.username, symbol: p.symbol })),
+                    status: room.status,
+                    gameOver: room.gameOver
+                }))
+            },
+            voxelshooter: {
+                players: Array.from(voxelPlayers.entries()).map(([id, player]) => ({
+                    socketId: id,
+                    username: player.username,
+                    position: player.position
+                }))
+            }
+        }
+    };
+    res.json(status);
+});
+
+// Periodic status logging every 30 seconds
+const statusLogInterval = setInterval(() => {
+    const timestamp = new Date().toISOString();
+    const totalSockets = io.engine.clientsCount;
+    const tttRoomCount = Object.keys(tttRooms).length;
+    const voxelPlayerCount = voxelPlayers.size;
+    
+    console.log(`[${timestamp}] 📊 SERVER STATUS`);
+    console.log(`[${timestamp}]    Total Socket Connections: ${totalSockets}`);
+    console.log(`[${timestamp}]    Active Tic Tac Toe Rooms: ${tttRoomCount}`);
+    console.log(`[${timestamp}]    Active Voxel Shooter Players: ${voxelPlayerCount}`);
+    console.log(`[${timestamp}]    Server Uptime: ${Math.floor(process.uptime())} seconds`);
+    
+    if (totalSockets > 0) {
+        console.log(`[${timestamp}]    Connected Socket IDs: ${Array.from(io.sockets?.sockets?.keys() || []).join(', ')}`);
+    }
+}, 30000);
+
+// Log uncaught errors
+process.on('uncaughtException', (err) => {
+    const timestamp = new Date().toISOString();
+    console.error(`[${timestamp}] 🔥 UNCAUGHT EXCEPTION`);
+    console.error(`[${timestamp}] Error: ${err.message}`);
+    console.error(`[${timestamp}] Stack: ${err.stack}`);
+});
+
+process.on('unhandledRejection', (reason, promise) => {
+    const timestamp = new Date().toISOString();
+    console.error(`[${timestamp}] 🔥 UNHANDLED REJECTION`);
+    console.error(`[${timestamp}] Reason: ${reason}`);
+});
+
 // Start server
 server.listen(PORT, () => {
-    console.log(`Hangman Game Server running on http://localhost:${PORT}`);
+    console.log(`========================================`);
+    console.log(`🎮 GAME SERVER STARTED`);
+    console.log(`========================================`);
+    console.log(`Server running on http://localhost:${PORT}`);
+    console.log(`Status endpoint: http://localhost:${PORT}/api/status`);
     console.log(`Press Ctrl+C to stop the server`);
+    console.log(`========================================`);
 });
