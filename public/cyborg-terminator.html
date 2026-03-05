@@ -1,0 +1,710 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>T-800 Cyborg - Terminator Style</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+            overflow: hidden;
+            color: #fff;
+        }
+
+        #canvas-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+        }
+
+        #ui {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            z-index: 100;
+            background: rgba(0, 0, 0, 0.8);
+            padding: 20px;
+            border-radius: 10px;
+            border: 1px solid #ff3333;
+            backdrop-filter: blur(10px);
+            max-width: 300px;
+        }
+
+        h1 {
+            color: #ff3333;
+            font-size: 18px;
+            margin-bottom: 10px;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            text-shadow: 0 0 10px rgba(255, 51, 51, 0.5);
+        }
+
+        .control-group {
+            margin-bottom: 15px;
+        }
+
+        label {
+            display: block;
+            color: #ccc;
+            font-size: 12px;
+            margin-bottom: 5px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        button {
+            background: linear-gradient(135deg, #ff3333, #cc0000);
+            border: none;
+            color: white;
+            padding: 10px 20px;
+            margin: 5px 5px 5px 0;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 12px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            transition: all 0.3s;
+            box-shadow: 0 0 10px rgba(255, 51, 51, 0.3);
+        }
+
+        button:hover {
+            background: linear-gradient(135deg, #ff5555, #ff3333);
+            box-shadow: 0 0 20px rgba(255, 51, 51, 0.5);
+            transform: translateY(-2px);
+        }
+
+        button.active {
+            background: linear-gradient(135deg, #00ff88, #00cc66);
+            box-shadow: 0 0 15px rgba(0, 255, 136, 0.5);
+        }
+
+        .info {
+            font-size: 11px;
+            color: #888;
+            margin-top: 10px;
+            line-height: 1.5;
+        }
+
+        .status {
+            color: #ff3333;
+            font-weight: bold;
+        }
+
+        #loading {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+            z-index: 200;
+        }
+
+        .loader {
+            width: 60px;
+            height: 60px;
+            border: 4px solid #333;
+            border-top-color: #ff3333;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 20px;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .scan-line {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 2px;
+            background: rgba(255, 51, 51, 0.5);
+            animation: scan 3s linear infinite;
+            pointer-events: none;
+            z-index: 50;
+        }
+
+        @keyframes scan {
+            0% { top: 0; opacity: 0; }
+            10% { opacity: 1; }
+            90% { opacity: 1; }
+            100% { top: 100%; opacity: 0; }
+        }
+    </style>
+</head>
+<body>
+    <div class="scan-line"></div>
+    
+    <div id="loading">
+        <div class="loader"></div>
+        <p>INITIALIZING T-800...</p>
+    </div>
+
+    <div id="ui" style="display: none;">
+        <h1>🔴 T-800 CYBORG</h1>
+        
+        <div class="control-group">
+            <label>Animation</label>
+            <button id="btn-idle" class="active">Idle</button>
+            <button id="btn-walk">Walk</button>
+            <button id="btn-scan">Scan</button>
+        </div>
+
+        <div class="control-group">
+            <label>View Mode</label>
+            <button id="btn-wireframe">Wireframe</button>
+            <button id="btn-solid">Solid</button>
+        </div>
+
+        <div class="control-group">
+            <label>Damage Level</label>
+            <button id="btn-minimal">Minimal</button>
+            <button id="btn-damaged">Battle Damage</button>
+            <button id="btn-destroyed">Endoskeleton</button>
+        </div>
+
+        <div class="control-group">
+            <label>Eye Color</label>
+            <button id="btn-red-eye" class="active">Red</button>
+            <button id="btn-blue-eye">Blue</button>
+        </div>
+
+        <div class="info">
+            <p><span class="status">STATUS:</span> OPERATIONAL</p>
+            <p>CPU: Neural Net Processor</p>
+            <p>Power Cell: 120 Years</p>
+            <p>Model: Cyberdyne Systems T-800</p>
+        </div>
+    </div>
+
+    <div id="canvas-container"></div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script>
+        // Scene setup
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x1a1a2e);
+        scene.fog = new THREE.Fog(0x1a1a2e, 10, 50);
+
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(0, 3, 8);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.2;
+        document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+        // Lighting setup
+        const ambientLight = new THREE.AmbientLight(0x404040, 0.5);
+        scene.add(ambientLight);
+
+        const mainLight = new THREE.DirectionalLight(0xffffff, 1);
+        mainLight.position.set(5, 10, 7);
+        mainLight.castShadow = true;
+        mainLight.shadow.mapSize.width = 2048;
+        mainLight.shadow.mapSize.height = 2048;
+        scene.add(mainLight);
+
+        const redLight = new THREE.PointLight(0xff0000, 0.5, 20);
+        redLight.position.set(-5, 3, 5);
+        scene.add(redLight);
+
+        const blueLight = new THREE.PointLight(0x0066ff, 0.3, 20);
+        blueLight.position.set(5, 2, -5);
+        scene.add(blueLight);
+
+        // Floor
+        const floorGeometry = new THREE.PlaneGeometry(50, 50);
+        const floorMaterial = new THREE.MeshStandardMaterial({ 
+            color: 0x222222,
+            metalness: 0.8,
+            roughness: 0.2
+        });
+        const floor = new THREE.Mesh(floorGeometry, floorMaterial);
+        floor.rotation.x = -Math.PI / 2;
+        floor.receiveShadow = true;
+        scene.add(floor);
+
+        // Grid helper
+        const gridHelper = new THREE.GridHelper(50, 50, 0xff3333, 0x333333);
+        gridHelper.position.y = 0.01;
+        scene.add(gridHelper);
+
+        // T-800 Character Group
+        const terminator = new THREE.Group();
+        scene.add(terminator);
+
+        // Materials
+        const chromeMaterial = new THREE.MeshStandardMaterial({
+            color: 0x888888,
+            metalness: 0.95,
+            roughness: 0.1,
+            envMapIntensity: 1
+        });
+
+        const endoskeletonMaterial = new THREE.MeshStandardMaterial({
+            color: 0x444444,
+            metalness: 0.9,
+            roughness: 0.3
+        });
+
+        const skinMaterial = new THREE.MeshStandardMaterial({
+            color: 0xffdbac,
+            metalness: 0,
+            roughness: 0.8
+        });
+
+        const damagedSkinMaterial = new THREE.MeshStandardMaterial({
+            color: 0xcc9988,
+            metalness: 0.2,
+            roughness: 0.9
+        });
+
+        const eyeMaterial = new THREE.MeshStandardMaterial({
+            color: 0xff0000,
+            emissive: 0xff0000,
+            emissiveIntensity: 2,
+            metalness: 0.8,
+            roughness: 0.2
+        });
+
+        // Character parts
+        const parts = {};
+
+        function createTerminator() {
+            // Hips
+            const hipGeometry = new THREE.CylinderGeometry(0.35, 0.4, 0.6, 32);
+            parts.hips = new THREE.Mesh(hipGeometry, skinMaterial);
+            parts.hips.position.y = 2.2;
+            parts.hips.castShadow = true;
+            terminator.add(parts.hips);
+
+            // Torso
+            const torsoGeometry = new THREE.CylinderGeometry(0.55, 0.35, 1.4, 32);
+            parts.torso = new THREE.Mesh(torsoGeometry, skinMaterial);
+            parts.torso.position.y = 0.8;
+            parts.torso.castShadow = true;
+            parts.hips.add(parts.torso);
+
+            // Chest plate (visible metal)
+            const chestGeometry = new THREE.CylinderGeometry(0.5, 0.45, 0.6, 32);
+            parts.chest = new THREE.Mesh(chestGeometry, chromeMaterial);
+            parts.chest.position.y = 0.3;
+            parts.chest.position.z = 0.05;
+            parts.chest.scale.set(0.9, 1, 0.5);
+            parts.torso.add(parts.chest);
+
+            // Neck
+            const neckGeometry = new THREE.CylinderGeometry(0.15, 0.18, 0.4, 32);
+            parts.neck = new THREE.Mesh(neckGeometry, chromeMaterial);
+            parts.neck.position.y = 0.9;
+            parts.torso.add(parts.neck);
+
+            // Head group
+            parts.headGroup = new THREE.Group();
+            parts.headGroup.position.y = 1.1;
+            parts.torso.add(parts.headGroup);
+
+            // Skull
+            const skullGeometry = new THREE.SphereGeometry(0.35, 32, 32);
+            parts.skull = new THREE.Mesh(skullGeometry, skinMaterial);
+            parts.skull.castShadow = true;
+            parts.headGroup.add(parts.skull);
+
+            // Face/jaw
+            const jawGeometry = new THREE.CylinderGeometry(0.25, 0.3, 0.3, 32);
+            parts.jaw = new THREE.Mesh(jawGeometry, skinMaterial);
+            parts.jaw.position.y = -0.25;
+            parts.headGroup.add(parts.jaw);
+
+            // Eyes
+            const eyeSocketGeometry = new THREE.SphereGeometry(0.12, 32, 32);
+            
+            parts.leftEye = new THREE.Mesh(eyeSocketGeometry, eyeMaterial);
+            parts.leftEye.position.set(-0.12, 0.05, 0.28);
+            parts.leftEye.scale.set(1, 0.8, 0.5);
+            parts.headGroup.add(parts.leftEye);
+
+            parts.rightEye = new THREE.Mesh(eyeSocketGeometry, eyeMaterial);
+            parts.rightEye.position.set(0.12, 0.05, 0.28);
+            parts.rightEye.scale.set(1, 0.8, 0.5);
+            parts.headGroup.add(parts.rightEye);
+
+            // Shoulders
+            const shoulderGeometry = new THREE.SphereGeometry(0.35, 32, 32);
+            
+            parts.leftShoulder = new THREE.Mesh(shoulderGeometry, skinMaterial);
+            parts.leftShoulder.position.set(-0.65, 0.5, 0);
+            parts.torso.add(parts.leftShoulder);
+
+            parts.rightShoulder = new THREE.Mesh(shoulderGeometry, skinMaterial);
+            parts.rightShoulder.position.set(0.65, 0.5, 0);
+            parts.torso.add(parts.rightShoulder);
+
+            // Arms
+            const armGeometry = new THREE.CylinderGeometry(0.18, 0.15, 1.2, 32);
+            
+            parts.leftArm = new THREE.Mesh(armGeometry, skinMaterial);
+            parts.leftArm.position.set(-0.7, -0.3, 0);
+            parts.leftArm.castShadow = true;
+            parts.torso.add(parts.leftArm);
+
+            parts.rightArm = new THREE.Mesh(armGeometry, skinMaterial);
+            parts.rightArm.position.set(0.7, -0.3, 0);
+            parts.rightArm.castShadow = true;
+            parts.torso.add(parts.rightArm);
+
+            // Elbows
+            const elbowGeometry = new THREE.SphereGeometry(0.2, 32, 32);
+            
+            parts.leftElbow = new THREE.Mesh(elbowGeometry, chromeMaterial);
+            parts.leftElbow.position.y = -0.6;
+            parts.leftArm.add(parts.leftElbow);
+
+            parts.rightElbow = new THREE.Mesh(elbowGeometry, chromeMaterial);
+            parts.rightElbow.position.y = -0.6;
+            parts.rightArm.add(parts.rightElbow);
+
+            // Forearms
+            const forearmGeometry = new THREE.CylinderGeometry(0.15, 0.12, 1.0, 32);
+            
+            parts.leftForearm = new THREE.Mesh(forearmGeometry, skinMaterial);
+            parts.leftForearm.position.y = -0.6;
+            parts.leftElbow.add(parts.leftForearm);
+
+            parts.rightForearm = new THREE.Mesh(forearmGeometry, skinMaterial);
+            parts.rightForearm.position.y = -0.6;
+            parts.rightElbow.add(parts.rightForearm);
+
+            // Hands
+            const handGeometry = new THREE.BoxGeometry(0.25, 0.3, 0.15);
+            
+            parts.leftHand = new THREE.Mesh(handGeometry, chromeMaterial);
+            parts.leftHand.position.y = -0.6;
+            parts.leftForearm.add(parts.leftHand);
+
+            parts.rightHand = new THREE.Mesh(handGeometry, chromeMaterial);
+            parts.rightHand.position.y = -0.6;
+            parts.rightForearm.add(parts.rightHand);
+
+            // Thighs
+            const thighGeometry = new THREE.CylinderGeometry(0.25, 0.2, 1.2, 32);
+            
+            parts.leftThigh = new THREE.Mesh(thighGeometry, skinMaterial);
+            parts.leftThigh.position.set(-0.25, -0.7, 0);
+            parts.leftThigh.castShadow = true;
+            parts.hips.add(parts.leftThigh);
+
+            parts.rightThigh = new THREE.Mesh(thighGeometry, skinMaterial);
+            parts.rightThigh.position.set(0.25, -0.7, 0);
+            parts.rightThigh.castShadow = true;
+            parts.hips.add(parts.rightThigh);
+
+            // Knees
+            const kneeGeometry = new THREE.SphereGeometry(0.22, 32, 32);
+            
+            parts.leftKnee = new THREE.Mesh(kneeGeometry, chromeMaterial);
+            parts.leftKnee.position.y = -0.6;
+            parts.leftThigh.add(parts.leftKnee);
+
+            parts.rightKnee = new THREE.Mesh(kneeGeometry, chromeMaterial);
+            parts.rightKnee.position.y = -0.6;
+            parts.rightThigh.add(parts.rightKnee);
+
+            // Shins
+            const shinGeometry = new THREE.CylinderGeometry(0.2, 0.15, 1.2, 32);
+            
+            parts.leftShin = new THREE.Mesh(shinGeometry, skinMaterial);
+            parts.leftShin.position.y = -0.7;
+            parts.leftKnee.add(parts.leftShin);
+
+            parts.rightShin = new THREE.Mesh(shinGeometry, skinMaterial);
+            parts.rightShin.position.y = -0.7;
+            parts.rightKnee.add(parts.rightShin);
+
+            // Feet
+            const footGeometry = new THREE.BoxGeometry(0.3, 0.15, 0.5);
+            
+            parts.leftFoot = new THREE.Mesh(footGeometry, chromeMaterial);
+            parts.leftFoot.position.set(0, -0.7, 0.15);
+            parts.leftShin.add(parts.leftFoot);
+
+            parts.rightFoot = new THREE.Mesh(footGeometry, chromeMaterial);
+            parts.rightFoot.position.set(0, -0.7, 0.15);
+            parts.rightShin.add(parts.rightFoot);
+        }
+
+        createTerminator();
+
+        // Animation variables
+        let animationState = 'idle';
+        let time = 0;
+        let walkCycle = 0;
+        let scanAngle = 0;
+
+        // Animation functions
+        function animateIdle() {
+            const breath = Math.sin(time * 2) * 0.02;
+            parts.torso.position.y = 0.8 + breath;
+            parts.torso.rotation.x = breath * 0.5;
+            
+            // Slight arm movement
+            parts.leftArm.rotation.z = Math.sin(time * 1.5) * 0.05 + 0.1;
+            parts.rightArm.rotation.z = -Math.sin(time * 1.5) * 0.05 - 0.1;
+            
+            // Head subtle movement
+            parts.headGroup.rotation.y = Math.sin(time * 0.5) * 0.1;
+            parts.headGroup.rotation.x = Math.sin(time * 1) * 0.02;
+        }
+
+        function animateWalk() {
+            const speed = 8;
+            walkCycle += 0.1;
+            
+            // Leg swing
+            parts.leftThigh.rotation.x = Math.sin(walkCycle) * 0.6;
+            parts.rightThigh.rotation.x = Math.sin(walkCycle + Math.PI) * 0.6;
+            
+            // Knee bend
+            parts.leftKnee.rotation.x = Math.max(0, Math.sin(walkCycle - Math.PI/2) * 0.8);
+            parts.rightKnee.rotation.x = Math.max(0, Math.sin(walkCycle + Math.PI/2) * 0.8);
+            
+            // Arm swing opposite to legs
+            parts.leftArm.rotation.x = Math.sin(walkCycle + Math.PI) * 0.5;
+            parts.rightArm.rotation.x = Math.sin(walkCycle) * 0.5;
+            
+            // Body bounce
+            parts.hips.position.y = 2.2 + Math.abs(Math.sin(walkCycle * 2)) * 0.1;
+            
+            // Head stabilization
+            parts.headGroup.rotation.x = -Math.sin(walkCycle * 2) * 0.05;
+        }
+
+        function animateScan() {
+            scanAngle += 0.02;
+            
+            // Head scanning left to right
+            parts.headGroup.rotation.y = Math.sin(scanAngle) * 0.8;
+            parts.headGroup.rotation.x = Math.sin(scanAngle * 2) * 0.2;
+            
+            // Eye glow pulse
+            const eyeIntensity = 1.5 + Math.sin(time * 10) * 0.5;
+            eyeMaterial.emissiveIntensity = eyeIntensity;
+            
+            // Torso slight twist
+            parts.torso.rotation.y = Math.sin(scanAngle) * 0.2;
+            
+            // Arm ready position
+            parts.rightArm.rotation.x = -0.5;
+            parts.rightForearm.rotation.x = -0.8;
+        }
+
+        // Main animation loop
+        function animate() {
+            requestAnimationFrame(animate);
+            
+            time += 0.016;
+            
+            switch(animationState) {
+                case 'idle':
+                    animateIdle();
+                    break;
+                case 'walk':
+                    animateWalk();
+                    break;
+                case 'scan':
+                    animateScan();
+                    break;
+            }
+            
+            renderer.render(scene, camera);
+        }
+
+        // Mouse controls
+        let mouseX = 0;
+        let mouseY = 0;
+        let isMouseDown = false;
+
+        document.addEventListener('mousemove', (e) => {
+            mouseX = (e.clientX / window.innerWidth) * 2 - 1;
+            mouseY = -(e.clientY / window.innerHeight) * 2 + 1;
+            
+            if (isMouseDown) {
+                terminator.rotation.y += e.movementX * 0.01;
+            }
+        });
+
+        document.addEventListener('mousedown', () => isMouseDown = true);
+        document.addEventListener('mouseup', () => isMouseDown = false);
+
+        // UI Controls
+        document.getElementById('btn-idle').addEventListener('click', () => {
+            animationState = 'idle';
+            updateActiveButton('btn-idle');
+            resetPose();
+        });
+
+        document.getElementById('btn-walk').addEventListener('click', () => {
+            animationState = 'walk';
+            updateActiveButton('btn-walk');
+        });
+
+        document.getElementById('btn-scan').addEventListener('click', () => {
+            animationState = 'scan';
+            updateActiveButton('btn-scan');
+        });
+
+        document.getElementById('btn-wireframe').addEventListener('click', () => {
+            terminator.traverse((child) => {
+                if (child.isMesh) {
+                    child.material.wireframe = true;
+                }
+            });
+        });
+
+        document.getElementById('btn-solid').addEventListener('click', () => {
+            terminator.traverse((child) => {
+                if (child.isMesh) {
+                    child.material.wireframe = false;
+                }
+            });
+        });
+
+        document.getElementById('btn-minimal').addEventListener('click', () => {
+            setDamageLevel('minimal');
+        });
+
+        document.getElementById('btn-damaged').addEventListener('click', () => {
+            setDamageLevel('damaged');
+        });
+
+        document.getElementById('btn-destroyed').addEventListener('click', () => {
+            setDamageLevel('destroyed');
+        });
+
+        document.getElementById('btn-red-eye').addEventListener('click', () => {
+            eyeMaterial.color.setHex(0xff0000);
+            eyeMaterial.emissive.setHex(0xff0000);
+        });
+
+        document.getElementById('btn-blue-eye').addEventListener('click', () => {
+            eyeMaterial.color.setHex(0x0088ff);
+            eyeMaterial.emissive.setHex(0x0088ff);
+        });
+
+        function updateActiveButton(activeId) {
+            document.querySelectorAll('#ui button').forEach(btn => {
+                if (btn.id.startsWith('btn-')) {
+                    btn.classList.remove('active');
+                }
+            });
+            document.getElementById(activeId).classList.add('active');
+        }
+
+        function resetPose() {
+            // Reset all rotations
+            parts.leftThigh.rotation.x = 0;
+            parts.rightThigh.rotation.x = 0;
+            parts.leftKnee.rotation.x = 0;
+            parts.rightKnee.rotation.x = 0;
+            parts.leftArm.rotation.x = 0;
+            parts.rightArm.rotation.x = 0;
+            parts.headGroup.rotation.y = 0;
+            parts.headGroup.rotation.x = 0;
+            parts.torso.rotation.y = 0;
+        }
+
+        function setDamageLevel(level) {
+            terminator.traverse((child) => {
+                if (child.isMesh) {
+                    if (level === 'minimal') {
+                        if (child.material === endoskeletonMaterial) {
+                            child.material = skinMaterial;
+                        }
+                    } else if (level === 'damaged') {
+                        if (Math.random() > 0.5) {
+                            child.material = damagedSkinMaterial;
+                        }
+                    } else if (level === 'destroyed') {
+                        child.material = endoskeletonMaterial;
+                    }
+                }
+            });
+            
+            // Always keep eyes glowing
+            parts.leftEye.material = eyeMaterial;
+            parts.rightEye.material = eyeMaterial;
+        }
+
+        // Camera orbit
+        let cameraAngle = 0;
+        let cameraRadius = 8;
+        let cameraHeight = 3;
+
+        document.addEventListener('wheel', (e) => {
+            cameraRadius += e.deltaY * 0.01;
+            cameraRadius = Math.max(4, Math.min(15, cameraRadius));
+        });
+
+        function updateCamera() {
+            camera.position.x = Math.sin(cameraAngle) * cameraRadius;
+            camera.position.z = Math.cos(cameraAngle) * cameraRadius;
+            camera.position.y = cameraHeight;
+            camera.lookAt(terminator.position.x, terminator.position.y + 2, terminator.position.z);
+        }
+
+        // Resize handler
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // Start
+        document.getElementById('loading').style.display = 'none';
+        document.getElementById('ui').style.display = 'block';
+
+        // Animation loop with camera update
+        function renderLoop() {
+            updateCamera();
+            animate();
+        }
+
+        renderLoop();
+
+        // Keyboard controls
+        document.addEventListener('keydown', (e) => {
+            switch(e.key) {
+                case 'ArrowLeft':
+                    cameraAngle -= 0.1;
+                    break;
+                case 'ArrowRight':
+                    cameraAngle += 0.1;
+                    break;
+                case 'ArrowUp':
+                    cameraHeight += 0.2;
+                    break;
+                case 'ArrowDown':
+                    cameraHeight -= 0.2;
+                    break;
+                case ' ':
+                    terminator.rotation.y += Math.PI;
+                    break;
+            }
+        });
+    </script>
+</body>
+</html>

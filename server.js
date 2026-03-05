@@ -84,6 +84,10 @@ app.get('/voxelshooter', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'voxelshooter.html'));
 });
 
+app.get('/cyborg-terminator', (req, res) => {
+    res.sendFile(path.join(__dirname, 'public', 'cyborg-terminator.html'));
+});
+
 // API: Login
 app.post('/api/login', (req, res) => {
     const { username } = req.body;
@@ -367,20 +371,27 @@ io.use((socket, next) => {
     console.log(`[${timestamp}] Transport: ${socket.conn.transport.name}`);
     console.log(`[${timestamp}] Origin: ${socket.handshake.headers.origin || 'N/A'}`);
     console.log(`[${timestamp}] IP Address: ${socket.handshake.address}`);
+    console.log(`[${timestamp}] Query Params:`, socket.handshake.query);
+    console.log(`[${timestamp}] Auth Token: ${socket.handshake.auth?.token ? 'Present' : 'None'}`);
+    console.log(`[${timestamp}] Secure: ${socket.handshake.secure}`);
     console.log(`[${timestamp}] ============================================`);
     next();
 });
 
 io.on('connection', (socket) => {
     const connectionTime = new Date().toISOString();
+    const connectionStartTime = Date.now();
     console.log(`[${connectionTime}] ============================================`);
     console.log(`[${connectionTime}] 🟢 SOCKET CONNECTED SUCCESSFULLY`);
     console.log(`[${connectionTime}] ============================================`);
     console.log(`[${connectionTime}] Socket ID: ${socket.id}`);
+    console.log(`[${connectionTime}] Connection Time: ${connectionTime}`);
     console.log(`[${connectionTime}] Total Connected Clients: ${io.engine.clientsCount}`);
     console.log(`[${connectionTime}] Transport: ${socket.conn.transport.name}`);
     console.log(`[${connectionTime}] IP Address: ${socket.handshake.address}`);
     console.log(`[${connectionTime}] User-Agent: ${socket.handshake.headers['user-agent']?.substring(0, 80) || 'N/A'}`);
+    console.log(`[${connectionTime}] Query Params:`, socket.handshake.query);
+    console.log(`[${connectionTime}] Rooms on Connect: ${Array.from(socket.rooms).join(', ') || 'None'}`);
     console.log(`[${connectionTime}] ============================================`);
     
     // Handle connection errors
@@ -704,8 +715,30 @@ io.on('connection', (socket) => {
     });
     
     socket.on('playerMove', (data) => {
+        const timestamp = new Date().toISOString();
         const player = voxelPlayers.get(socket.id);
+        
         if (player) {
+            // Log player movement with throttling (every 5 seconds or on significant movement)
+            const lastLogTime = player.lastMoveLog || 0;
+            const now = Date.now();
+            const timeSinceLastLog = now - lastLogTime;
+            
+            // Calculate distance moved
+            const prevPos = player.position || { x: 0, y: 3, z: 0 };
+            const newPos = data.position;
+            const distance = Math.sqrt(
+                Math.pow(newPos.x - prevPos.x, 2) +
+                Math.pow(newPos.y - prevPos.y, 2) +
+                Math.pow(newPos.z - prevPos.z, 2)
+            );
+            
+            // Log if significant movement or enough time has passed
+            if (timeSinceLastLog > 5000 || distance > 5) {
+                console.log(`[${timestamp}] 🏃 Player moved - Socket: ${socket.id}, User: ${player.username}, Pos: (${newPos.x.toFixed(2)}, ${newPos.y.toFixed(2)}, ${newPos.z.toFixed(2)}), Distance: ${distance.toFixed(2)}`);
+                player.lastMoveLog = now;
+            }
+            
             player.position = data.position;
             player.rotation = data.rotation;
             
@@ -715,10 +748,18 @@ io.on('connection', (socket) => {
                 position: data.position,
                 rotation: data.rotation
             });
+        } else {
+            console.log(`[${timestamp}] ⚠️ Player move received but player not found - Socket: ${socket.id}`);
         }
     });
     
     socket.on('playerShoot', (data) => {
+        const timestamp = new Date().toISOString();
+        const player = voxelPlayers.get(socket.id);
+        const playerName = player ? player.username : 'Unknown';
+        
+        console.log(`[${timestamp}] 🔫 Player shoot - Socket: ${socket.id}, User: ${playerName}, Pos: (${data.position?.x?.toFixed(2)}, ${data.position?.y?.toFixed(2)}, ${data.position?.z?.toFixed(2)}), Dir: (${data.direction?.x?.toFixed(2)}, ${data.direction?.y?.toFixed(2)}, ${data.direction?.z?.toFixed(2)})`);
+        
         // Broadcast bullet to other players
         socket.broadcast.emit('bulletFired', {
             playerId: socket.id,
@@ -781,7 +822,23 @@ io.on('connection', (socket) => {
     // Disconnect
     socket.on('disconnect', (reason) => {
         const timestamp = new Date().toISOString();
-        console.log(`[${timestamp}] Socket disconnected: ${socket.id}, Reason: ${reason}, Total clients: ${io.engine.clientsCount}`);
+        const connectionDuration = Date.now() - connectionStartTime;
+        const durationFormatted = {
+            seconds: Math.floor(connectionDuration / 1000),
+            minutes: Math.floor(connectionDuration / 60000),
+            hours: Math.floor(connectionDuration / 3600000)
+        };
+        
+        console.log(`[${timestamp}] ============================================`);
+        console.log(`[${timestamp}] 🔴 SOCKET DISCONNECTED`);
+        console.log(`[${timestamp}] ============================================`);
+        console.log(`[${timestamp}] Socket ID: ${socket.id}`);
+        console.log(`[${timestamp}] Disconnect Reason: ${reason}`);
+        console.log(`[${timestamp}] Connection Duration: ${durationFormatted.hours}h ${durationFormatted.minutes % 60}m ${durationFormatted.seconds % 60}s`);
+        console.log(`[${timestamp}] Total Remaining Clients: ${io.engine.clientsCount}`);
+        console.log(`[${timestamp}] Was in Room: ${socket.roomId || 'None'}`);
+        console.log(`[${timestamp}] Player Symbol: ${socket.playerSymbol || 'N/A'}`);
+        console.log(`[${timestamp}] ============================================`);
         
         // Remove from voxel players
         if (voxelPlayers.has(socket.id)) {
