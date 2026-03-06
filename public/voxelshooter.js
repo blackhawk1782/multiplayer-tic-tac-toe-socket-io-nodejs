@@ -23,17 +23,338 @@ const gameState = {
     velocity: new THREE.Vector3(),
     direction: new THREE.Vector3(),
     canJump: false,
-    inverseMouse: false
+    inverseMouse: false,
+    yaw: 0,       // horizontal rotation
+    pitch: 0      // vertical rotation
 };
 
 // Player Settings for adjusting other player appearance
 const playerSettings = {
-    heightOffset: 1.0,
+    heightOffset: 0,
     bodyScale: 1,
     rotationOffset: 0,
     enemyBodyColor: '#ff4444',
-    enemyHeadColor: '#ff5555'
+    enemyHeadColor: '#ff5555',
+    useTerminatorSkin: true  // Enable Terminator skin for enemies
 };
+
+// Terminator materials
+const terminatorMaterials = {
+    skin: null,
+    chrome: null,
+    endoskeleton: null,
+    eye: null,
+    damagedSkin: null
+};
+
+// Initialize Terminator materials
+function initTerminatorMaterials() {
+    // optional environment map for reflections (uses public THREE server textures)
+    let envMap = null;
+    try {
+        const loader = new THREE.CubeTextureLoader();
+        envMap = loader
+            .setPath('https://threejs.org/examples/textures/cube/SwedishRoyalCastle/')
+            .load(['px.jpg','nx.jpg','py.jpg','ny.jpg','pz.jpg','nz.jpg']);
+        envMap.encoding = THREE.sRGBEncoding;
+    } catch (e) {
+        console.warn('Env map load failed, continuing without it', e);
+    }
+
+    terminatorMaterials.skin = new THREE.MeshStandardMaterial({
+        color: 0xffdbac,
+        metalness: 0,
+        roughness: 0.8
+    });
+    
+    terminatorMaterials.chrome = new THREE.MeshStandardMaterial({
+        color: 0x888888,
+        metalness: 0.95,
+        roughness: 0.1,
+        envMap: envMap,
+        envMapIntensity: 1
+    });
+    
+    terminatorMaterials.endoskeleton = new THREE.MeshStandardMaterial({
+        color: 0x444444,
+        metalness: 0.9,
+        roughness: 0.3,
+        envMap: envMap,
+        envMapIntensity: 0.5
+    });
+    
+    terminatorMaterials.eye = new THREE.MeshStandardMaterial({
+        color: 0xff0000,
+        emissive: 0xff0000,
+        emissiveIntensity: 2,
+        metalness: 0.8,
+        roughness: 0.2
+    });
+    
+    terminatorMaterials.damagedSkin = new THREE.MeshStandardMaterial({
+        color: 0xcc9988,
+        metalness: 0.2,
+        roughness: 0.9
+    });
+}
+
+// Create Terminator character model
+function createTerminatorCharacter() {
+    const terminator = new THREE.Group();
+    const parts = {};
+    
+    // Hips
+    const hipGeometry = new THREE.CylinderGeometry(0.35, 0.4, 0.6, 32);
+    parts.hips = new THREE.Mesh(hipGeometry, terminatorMaterials.skin);
+    parts.hips.position.y = 2.2;
+    parts.hips.castShadow = true;
+    terminator.add(parts.hips);
+    
+    // Torso
+    const torsoGeometry = new THREE.CylinderGeometry(0.55, 0.35, 1.4, 32);
+    parts.torso = new THREE.Mesh(torsoGeometry, terminatorMaterials.skin);
+    parts.torso.position.y = 0.8;
+    parts.torso.castShadow = true;
+    parts.hips.add(parts.torso);
+    
+    // Chest plate (visible metal)
+    const chestGeometry = new THREE.CylinderGeometry(0.5, 0.45, 0.6, 32);
+    parts.chest = new THREE.Mesh(chestGeometry, terminatorMaterials.chrome);
+    parts.chest.position.y = 0.3;
+    parts.chest.position.z = 0.05;
+    parts.chest.scale.set(0.9, 1, 0.5);
+    parts.torso.add(parts.chest);
+    
+    // Neck
+    const neckGeometry = new THREE.CylinderGeometry(0.15, 0.18, 0.4, 32);
+    parts.neck = new THREE.Mesh(neckGeometry, terminatorMaterials.chrome);
+    parts.neck.position.y = 0.9;
+    parts.torso.add(parts.neck);
+    
+    // Head group
+    parts.headGroup = new THREE.Group();
+    parts.headGroup.position.y = 1.1;
+    parts.torso.add(parts.headGroup);
+    
+    // Skull
+    const skullGeometry = new THREE.SphereGeometry(0.35, 32, 32);
+    parts.skull = new THREE.Mesh(skullGeometry, terminatorMaterials.skin);
+    parts.skull.castShadow = true;
+    parts.headGroup.add(parts.skull);
+    
+    // Face/jaw
+    const jawGeometry = new THREE.CylinderGeometry(0.25, 0.3, 0.3, 32);
+    parts.jaw = new THREE.Mesh(jawGeometry, terminatorMaterials.skin);
+    parts.jaw.position.y = -0.25;
+    parts.headGroup.add(parts.jaw);
+    
+    // Eyes
+    const eyeSocketGeometry = new THREE.SphereGeometry(0.12, 32, 32);
+    
+    parts.leftEye = new THREE.Mesh(eyeSocketGeometry, terminatorMaterials.eye);
+    parts.leftEye.position.set(-0.12, 0.05, 0.28);
+    parts.leftEye.scale.set(1, 0.8, 0.5);
+    parts.headGroup.add(parts.leftEye);
+    
+    parts.rightEye = new THREE.Mesh(eyeSocketGeometry, terminatorMaterials.eye);
+    parts.rightEye.position.set(0.12, 0.05, 0.28);
+    parts.rightEye.scale.set(1, 0.8, 0.5);
+    parts.headGroup.add(parts.rightEye);
+    
+    // Shoulders
+    const shoulderGeometry = new THREE.SphereGeometry(0.35, 32, 32);
+    
+    parts.leftShoulder = new THREE.Mesh(shoulderGeometry, terminatorMaterials.skin);
+    parts.leftShoulder.position.set(-0.65, 0.5, 0);
+    parts.torso.add(parts.leftShoulder);
+    
+    parts.rightShoulder = new THREE.Mesh(shoulderGeometry, terminatorMaterials.skin);
+    parts.rightShoulder.position.set(0.65, 0.5, 0);
+    parts.torso.add(parts.rightShoulder);
+    
+    // Arms
+    const armGeometry = new THREE.CylinderGeometry(0.18, 0.15, 1.2, 32);
+    
+    parts.leftArm = new THREE.Mesh(armGeometry, terminatorMaterials.skin);
+    parts.leftArm.position.set(-0.7, -0.3, 0);
+    parts.leftArm.castShadow = true;
+    parts.torso.add(parts.leftArm);
+    
+    parts.rightArm = new THREE.Mesh(armGeometry, terminatorMaterials.skin);
+    parts.rightArm.position.set(0.7, -0.3, 0);
+    parts.rightArm.castShadow = true;
+    parts.torso.add(parts.rightArm);
+    
+    // Elbows
+    const elbowGeometry = new THREE.SphereGeometry(0.2, 32, 32);
+    
+    parts.leftElbow = new THREE.Mesh(elbowGeometry, terminatorMaterials.chrome);
+    parts.leftElbow.position.y = -0.6;
+    parts.leftArm.add(parts.leftElbow);
+    
+    parts.rightElbow = new THREE.Mesh(elbowGeometry, terminatorMaterials.chrome);
+    parts.rightElbow.position.y = -0.6;
+    parts.rightArm.add(parts.rightElbow);
+    
+    // Forearms
+    const forearmGeometry = new THREE.CylinderGeometry(0.15, 0.12, 1.0, 32);
+    
+    parts.leftForearm = new THREE.Mesh(forearmGeometry, terminatorMaterials.skin);
+    parts.leftForearm.position.y = -0.6;
+    parts.leftElbow.add(parts.leftForearm);
+    
+    parts.rightForearm = new THREE.Mesh(forearmGeometry, terminatorMaterials.skin);
+    parts.rightForearm.position.y = -0.6;
+    parts.rightElbow.add(parts.rightForearm);
+    
+    // Hands
+    const handGeometry = new THREE.BoxGeometry(0.25, 0.3, 0.15);
+    
+    parts.leftHand = new THREE.Mesh(handGeometry, terminatorMaterials.chrome);
+    parts.leftHand.position.y = -0.6;
+    parts.leftForearm.add(parts.leftHand);
+    
+    parts.rightHand = new THREE.Mesh(handGeometry, terminatorMaterials.chrome);
+    parts.rightHand.position.y = -0.6;
+    parts.rightForearm.add(parts.rightHand);
+    
+    // Thighs
+    const thighGeometry = new THREE.CylinderGeometry(0.25, 0.2, 1.2, 32);
+    
+    parts.leftThigh = new THREE.Mesh(thighGeometry, terminatorMaterials.skin);
+    parts.leftThigh.position.set(-0.25, -0.7, 0);
+    parts.leftThigh.castShadow = true;
+    parts.hips.add(parts.leftThigh);
+    
+    parts.rightThigh = new THREE.Mesh(thighGeometry, terminatorMaterials.skin);
+    parts.rightThigh.position.set(0.25, -0.7, 0);
+    parts.rightThigh.castShadow = true;
+    parts.hips.add(parts.rightThigh);
+    
+    // Knees
+    const kneeGeometry = new THREE.SphereGeometry(0.22, 32, 32);
+    
+    parts.leftKnee = new THREE.Mesh(kneeGeometry, terminatorMaterials.chrome);
+    parts.leftKnee.position.y = -0.6;
+    parts.leftThigh.add(parts.leftKnee);
+    
+    parts.rightKnee = new THREE.Mesh(kneeGeometry, terminatorMaterials.chrome);
+    parts.rightKnee.position.y = -0.6;
+    parts.rightThigh.add(parts.rightKnee);
+    
+    // Shins
+    const shinGeometry = new THREE.CylinderGeometry(0.2, 0.15, 1.2, 32);
+    
+    parts.leftShin = new THREE.Mesh(shinGeometry, terminatorMaterials.skin);
+    parts.leftShin.position.y = -0.7;
+    parts.leftKnee.add(parts.leftShin);
+    
+    parts.rightShin = new THREE.Mesh(shinGeometry, terminatorMaterials.skin);
+    parts.rightShin.position.y = -0.7;
+    parts.rightKnee.add(parts.rightShin);
+    
+    // Feet
+    const footGeometry = new THREE.BoxGeometry(0.3, 0.15, 0.5);
+    
+    parts.leftFoot = new THREE.Mesh(footGeometry, terminatorMaterials.chrome);
+    parts.leftFoot.position.set(0, -0.7, 0.15);
+    parts.leftShin.add(parts.leftFoot);
+    
+    parts.rightFoot = new THREE.Mesh(footGeometry, terminatorMaterials.chrome);
+    parts.rightFoot.position.set(0, -0.7, 0.15);
+    parts.rightShin.add(parts.rightFoot);
+    
+    // Gun (holding in right hand)
+    const gunGeometry = new THREE.BoxGeometry(0.15, 0.15, 0.6);
+    const gunMaterial = new THREE.MeshStandardMaterial({ 
+        color: 0x333333,
+        metalness: 0.8,
+        roughness: 0.3
+    });
+    const gun = new THREE.Mesh(gunGeometry, gunMaterial);
+    gun.position.set(0, -0.2, 0.3);
+    parts.rightHand.add(gun);
+    
+    return { mesh: terminator, parts: parts };
+}
+
+// Terminator animation functions
+function animateTerminatorIdle(parts, time) {
+    const breath = Math.sin(time * 2) * 0.02;
+    parts.torso.position.y = 0.8 + breath;
+    parts.torso.rotation.x = breath * 0.5;
+    
+    // Slight arm movement
+    parts.leftArm.rotation.z = Math.sin(time * 1.5) * 0.05 + 0.1;
+    parts.rightArm.rotation.z = -Math.sin(time * 1.5) * 0.05 - 0.1;
+    
+    // Head subtle movement
+    parts.headGroup.rotation.y = Math.sin(time * 0.5) * 0.1;
+    parts.headGroup.rotation.x = Math.sin(time * 1) * 0.02;
+}
+
+function animateTerminatorWalk(parts, time) {
+    const speed = 8;
+    const walkCycle = time * speed;
+    
+    // Leg swing
+    parts.leftThigh.rotation.x = Math.sin(walkCycle) * 0.6;
+    parts.rightThigh.rotation.x = Math.sin(walkCycle + Math.PI) * 0.6;
+    
+    // Knee bend
+    parts.leftKnee.rotation.x = Math.max(0, Math.sin(walkCycle - Math.PI/2) * 0.8);
+    parts.rightKnee.rotation.x = Math.max(0, Math.sin(walkCycle + Math.PI/2) * 0.8);
+    
+    // Arm swing opposite to legs
+    parts.leftArm.rotation.x = Math.sin(walkCycle + Math.PI) * 0.5;
+    parts.rightArm.rotation.x = Math.sin(walkCycle) * 0.5;
+    
+    // Body bounce
+    parts.hips.position.y = 2.2 + Math.abs(Math.sin(walkCycle * 2)) * 0.1;
+    
+    // Head stabilization
+    parts.headGroup.rotation.x = -Math.sin(walkCycle * 2) * 0.05;
+}
+
+function animateTerminatorScan(parts, time) {
+    const scanAngle = time * 2;
+    
+    // Head scanning left to right
+    parts.headGroup.rotation.y = Math.sin(scanAngle) * 0.8;
+    parts.headGroup.rotation.x = Math.sin(scanAngle * 2) * 0.2;
+    
+    // Eye glow pulse
+    const eyeIntensity = 1.5 + Math.sin(time * 10) * 0.5;
+    terminatorMaterials.eye.emissiveIntensity = eyeIntensity;
+    
+    // Torso slight twist - this function may be used standalone for dramatic scan
+    parts.torso.rotation.y = Math.sin(scanAngle) * 0.2;
+    
+    // Arm ready position
+    parts.rightArm.rotation.x = -0.5;
+    parts.rightForearm.rotation.x = -0.8;
+}
+
+// Simplified head/eye scan for continuous background animation
+function animateTerminatorHeadScan(parts, time) {
+    const scanAngle = time * 2;
+    parts.headGroup.rotation.y = Math.sin(scanAngle) * 0.8;
+    parts.headGroup.rotation.x = Math.sin(scanAngle * 2) * 0.2;
+    const eyeIntensity = 1.5 + Math.sin(time * 10) * 0.5;
+    terminatorMaterials.eye.emissiveIntensity = eyeIntensity;
+}
+
+function resetTerminatorPose(parts) {
+    parts.leftThigh.rotation.x = 0;
+    parts.rightThigh.rotation.x = 0;
+    parts.leftKnee.rotation.x = 0;
+    parts.rightKnee.rotation.x = 0;
+    parts.leftArm.rotation.x = 0;
+    parts.rightArm.rotation.x = 0;
+    parts.headGroup.rotation.y = 0;
+    parts.headGroup.rotation.x = 0;
+    parts.torso.rotation.y = 0;
+}
 
 // Map configuration
 const MAP_SIZE = 50;
@@ -42,6 +363,9 @@ const WORLD_HEIGHT = 10;
 
 // Initialize game
 function init() {
+    // setup terminator materials early so they are available when creating players
+    initTerminatorMaterials();
+
     // Setup Socket.IO
     gameState.socket = io();
     
@@ -83,6 +407,8 @@ function setupScene() {
     gameState.renderer.setSize(window.innerWidth, window.innerHeight);
     gameState.renderer.shadowMap.enabled = true;
     gameState.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    gameState.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    gameState.renderer.toneMappingExposure = 1.2;
     document.getElementById('gameCanvas').appendChild(gameState.renderer.domElement);
     
     // Lighting
@@ -95,6 +421,15 @@ function setupScene() {
     directionalLight.shadow.mapSize.width = 2048;
     directionalLight.shadow.mapSize.height = 2048;
     gameState.scene.add(directionalLight);
+
+    // colorful accent lights around the arena to highlight metallic surfaces
+    const redLight = new THREE.PointLight(0xff0000, 0.3, 50);
+    redLight.position.set(-25, 10, 0);
+    gameState.scene.add(redLight);
+
+    const blueLight = new THREE.PointLight(0x0066ff, 0.3, 50);
+    blueLight.position.set(25, 10, 0);
+    gameState.scene.add(blueLight);
 }
 
 function createVoxelMap() {
@@ -225,22 +560,19 @@ function setupControls() {
 
 function onMouseMove(e) {
     if (!gameState.isGameRunning) return;
-    
     const sensitivity = 0.002;
-    
-    // Horizontal rotation (yaw) - mouse X controls looking left/right
-    gameState.camera.rotation.y -= e.movementX * sensitivity;
-    
-    // Vertical rotation (pitch) - mouse Y controls looking up/down
-    // Standard FPS: moving mouse up = look up (negative X rotation in Three.js)
-    if (gameState.inverseMouse) {
-        gameState.camera.rotation.x -= e.movementY * sensitivity;
-    } else {
-        gameState.camera.rotation.x += e.movementY * sensitivity;
-    }
-    
-    // Clamp vertical rotation to prevent flipping (looking up/down limits)
-    gameState.camera.rotation.x = Math.max(-Math.PI/2 + 0.1, Math.min(Math.PI/2 - 0.1, gameState.camera.rotation.x));
+
+    // yaw update (horizontal)
+    gameState.yaw -= e.movementX * sensitivity;
+
+    // pitch update (vertical)
+    const dy = e.movementY * sensitivity * (gameState.inverseMouse ? -1 : 1);
+    gameState.pitch += dy;
+    // clamp pitch to +/- 90 degrees minus a bit
+    gameState.pitch = Math.max(-Math.PI/2 + 0.1, Math.min(Math.PI/2 - 0.1, gameState.pitch));
+
+    // apply using YXZ order so yaw rotates around world-up, pitch around local X
+    gameState.camera.rotation.set(gameState.pitch, gameState.yaw, 0, 'YXZ');
 }
 
 function onWindowResize() {
@@ -507,17 +839,32 @@ function updateBullets() {
         // Check collision with players
         for (const [id, player] of gameState.players) {
             if (id === bullet.playerId) continue;
-            
-            const dist = bullet.mesh.position.distanceTo(player.mesh.position);
-            if (dist < 1.5) {
+
+            // compute horizontal (XZ) distance ignoring vertical animation offset
+            const px = player.mesh.position.x;
+            const pz = player.mesh.position.z;
+
+            const dx = bullet.mesh.position.x - px;
+            const dz = bullet.mesh.position.z - pz;
+            const horizDist = Math.hypot(dx, dz);
+
+            // simple vertical check: assume player body spans y=0..1.5 on the ground
+            const by = 0;
+            const bh = 1.5;
+            const byDist = bullet.mesh.position.y;
+
+            if (horizDist < 1 && byDist >= by && byDist <= by + bh) {
                 // Hit! Mark bullet for removal immediately
                 bulletsToRemove.add(i);
-                
+
                 // Create hit effect at collision point
                 createHitEffect(bullet.mesh.position.clone());
-                
+
                 // Only emit hit event if we're the shooter
                 if (bullet.playerId === gameState.socket.id) {
+                    // show damage effect immediately for the shooter as well
+                    applyDamageEffect(player, 25);
+
                     gameState.socket.emit('playerHit', {
                         targetId: id,
                         damage: 25,
@@ -543,37 +890,44 @@ function updateBullets() {
 
 function createPlayer(id, data) {
     const group = new THREE.Group();
-    
-    // Apply settings for other players
     const isEnemy = id !== gameState.socket.id;
-    
-    // Body - positioned so feet are at y=0 (body height 1.5, so center at 0.75)
-    const bodyGeometry = new THREE.BoxGeometry(1, 1.5, 0.6);
-    const bodyMaterial = new THREE.MeshLambertMaterial({ 
-        color: isEnemy ? playerSettings.enemyBodyColor : 0x4488ff 
-    });
-    const body = new THREE.Mesh(bodyGeometry, bodyMaterial);
-    body.position.y = 0.75;
-    body.castShadow = true;
-    group.add(body);
-    
-    // Head - positioned on top of body (0.75 + 0.75 + 0.3 = 1.8)
-    const headGeometry = new THREE.BoxGeometry(0.6, 0.6, 0.6);
-    const headMaterial = new THREE.MeshLambertMaterial({ 
-        color: isEnemy ? playerSettings.enemyHeadColor : 0x5599ff 
-    });
-    const head = new THREE.Mesh(headGeometry, headMaterial);
-    head.position.y = 1.8;
-    head.castShadow = true;
-    group.add(head);
-    
-    // Gun - positioned at chest/shoulder height
-    const gunGeometry = new THREE.BoxGeometry(0.2, 0.2, 0.8);
-    const gunMaterial = new THREE.MeshLambertMaterial({ color: 0x333333 });
-    const gun = new THREE.Mesh(gunGeometry, gunMaterial);
-    gun.position.set(0.4, 1.2, 0.4);
-    group.add(gun);
-    
+    let body = null;
+    let head = null;
+    let terminatorData = null;
+
+    // if we want to display other players as Terminators, build the model
+    if (isEnemy && playerSettings.useTerminatorSkin) {
+        terminatorData = createTerminatorCharacter();
+        group.add(terminatorData.mesh);
+    } else {
+        // Body - positioned so feet are at y=0 (body height 1.5, so center at 0.75)
+        const bodyGeometry = new THREE.BoxGeometry(1, 1.5, 0.6);
+        const bodyMaterial = new THREE.MeshLambertMaterial({
+            color: isEnemy ? playerSettings.enemyBodyColor : 0x4488ff
+        });
+        body = new THREE.Mesh(bodyGeometry, bodyMaterial);
+        body.position.y = 0.75;
+        body.castShadow = true;
+        group.add(body);
+
+        // Head - positioned on top of body (0.75 + 0.75 + 0.3 = 1.8)
+        const headGeometry = new THREE.BoxGeometry(0.6, 0.6, 0.6);
+        const headMaterial = new THREE.MeshLambertMaterial({
+            color: isEnemy ? playerSettings.enemyHeadColor : 0x5599ff
+        });
+        head = new THREE.Mesh(headGeometry, headMaterial);
+        head.position.y = 1.8;
+        head.castShadow = true;
+        group.add(head);
+
+        // Gun - positioned at chest/shoulder height
+        const gunGeometry = new THREE.BoxGeometry(0.2, 0.2, 0.8);
+        const gunMaterial = new THREE.MeshLambertMaterial({ color: 0x333333 });
+        const gun = new THREE.Mesh(gunGeometry, gunMaterial);
+        gun.position.set(0.4, 1.2, 0.4);
+        group.add(gun);
+    }
+
     // Name tag
     const canvas = document.createElement('canvas');
     canvas.width = 256;
@@ -585,18 +939,18 @@ function createPlayer(id, data) {
     ctx.font = 'bold 32px Arial';
     ctx.textAlign = 'center';
     ctx.fillText(data.username || 'Player', 128, 42);
-    
+
     const texture = new THREE.CanvasTexture(canvas);
     const spriteMaterial = new THREE.SpriteMaterial({ map: texture });
     const sprite = new THREE.Sprite(spriteMaterial);
     sprite.position.y = 3.5;
     sprite.scale.set(3, 0.75, 1);
     group.add(sprite);
-    
+
     if (data.position) {
         group.position.copy(data.position);
     }
-    
+
     // Apply enemy player settings
     if (isEnemy) {
         // Apply height offset
@@ -604,9 +958,9 @@ function createPlayer(id, data) {
         // Apply scale
         group.scale.set(playerSettings.bodyScale, playerSettings.bodyScale, playerSettings.bodyScale);
     }
-    
+
     gameState.scene.add(group);
-    
+
     const player = {
         id: id,
         mesh: group,
@@ -614,17 +968,19 @@ function createPlayer(id, data) {
         head: head,
         health: 100,
         username: data.username || 'Player',
-        lastUpdate: Date.now()
+        lastUpdate: Date.now(),
+        terminator: terminatorData || null,
+        lastPosition: data.position ? new THREE.Vector3(data.position.x, data.position.y, data.position.z) : new THREE.Vector3()
     };
-    
+
     gameState.players.set(id, player);
-    
+
     if (id === gameState.socket.id) {
         gameState.myPlayer = player;
         // Hide local player's mesh from their own view (FPS style)
         group.visible = false;
     }
-    
+
     return player;
 }
 
@@ -757,6 +1113,14 @@ function setupEventListeners() {
         updateHealth(gameState.health - data.damage, data.killer);
     });
     
+    // new broadcast for animating damage on the specified player for all clients
+    gameState.socket.on('playerDamaged', (data) => {
+        const player = gameState.players.get(data.targetId);
+        if (player) {
+            applyDamageEffect(player, data.damage);
+        }
+    });
+    
     gameState.socket.on('playerKilled', (data) => {
         if (data.victim === gameState.socket.id) {
             addKillFeed(`You were killed by ${data.killerName}`);
@@ -787,6 +1151,8 @@ function setupEventListeners() {
     document.getElementById('rotationOffset').addEventListener('input', updateRotationOffset);
     document.getElementById('enemyBodyColor').addEventListener('input', updateEnemyBodyColor);
     document.getElementById('enemyHeadColor').addEventListener('input', updateEnemyHeadColor);
+    document.getElementById('terminatorSkin').addEventListener('change', updateUseTerminatorSkin);
+    document.getElementById('terminatorWireframe').addEventListener('change', updateTerminatorWireframe);
 }
 
 function resetPlayerSettings() {
@@ -796,7 +1162,9 @@ function resetPlayerSettings() {
     playerSettings.rotationOffset = 0;
     playerSettings.enemyBodyColor = '#ff4444';
     playerSettings.enemyHeadColor = '#ff5555';
-    
+    playerSettings.useTerminatorSkin = true;
+    playerSettings.terminatorWireframe = false;
+
     // Update UI
     document.getElementById('heightOffset').value = 0;
     document.getElementById('heightOffsetValue').textContent = '0.0';
@@ -806,6 +1174,8 @@ function resetPlayerSettings() {
     document.getElementById('rotationOffsetValue').textContent = '0°';
     document.getElementById('enemyBodyColor').value = '#ff4444';
     document.getElementById('enemyHeadColor').value = '#ff5555';
+    document.getElementById('terminatorSkin').checked = true;
+    document.getElementById('terminatorWireframe').checked = false;
     
     // Apply to existing players
     gameState.players.forEach((player, id) => {
@@ -814,6 +1184,12 @@ function resetPlayerSettings() {
             player.mesh.scale.set(1, 1, 1);
             if (player.body) player.body.material.color.set('#ff4444');
             if (player.head) player.head.material.color.set('#ff5555');
+            // clear wireframe
+            if (player.terminator) {
+                player.terminator.mesh.traverse(m => {
+                    if (m.isMesh) m.material.wireframe = false;
+                });
+            }
         }
     });
 }
@@ -920,10 +1296,10 @@ function updatePlayerMesh() {
         gameState.myPlayer.mesh.position.x = gameState.camera.position.x;
         gameState.myPlayer.mesh.position.z = gameState.camera.position.z;
         gameState.myPlayer.mesh.position.y = 0; // Feet on ground
-        // Fix: Avatar should face same direction as camera (remove negation)
-        gameState.myPlayer.mesh.rotation.y = gameState.camera.rotation.y;
-        // Also update head rotation for pitch
-        gameState.myPlayer.head.rotation.x = gameState.camera.rotation.x;
+        // Face direction using yaw state
+        gameState.myPlayer.mesh.rotation.y = gameState.yaw;
+        // Update head for pitch
+        gameState.myPlayer.head.rotation.x = gameState.pitch;
     }
 }
 
@@ -935,6 +1311,7 @@ function animate() {
         updateBullets();
         updateMinimap();
         updatePlayerMesh();
+        animateTerminatorForPlayers(performance.now() / 1000);
     }
     
     gameState.renderer.render(gameState.scene, gameState.camera);
@@ -943,6 +1320,18 @@ function animate() {
 // Settings Menu Functions
 function openSettingsMenu() {
     document.getElementById('playerSettings').style.display = 'block';
+    // sync controls with current settings
+    document.getElementById('heightOffset').value = playerSettings.heightOffset;
+    document.getElementById('heightOffsetValue').textContent = playerSettings.heightOffset.toFixed(1);
+    document.getElementById('bodyScale').value = playerSettings.bodyScale;
+    document.getElementById('bodyScaleValue').textContent = playerSettings.bodyScale.toFixed(2);
+    document.getElementById('rotationOffset').value = playerSettings.rotationOffset;
+    document.getElementById('rotationOffsetValue').textContent = playerSettings.rotationOffset.toFixed(2) + '°';
+    document.getElementById('enemyBodyColor').value = playerSettings.enemyBodyColor;
+    document.getElementById('enemyHeadColor').value = playerSettings.enemyHeadColor;
+    document.getElementById('terminatorSkin').checked = playerSettings.useTerminatorSkin;
+    document.getElementById('terminatorWireframe').checked = playerSettings.terminatorWireframe || false;
+
     document.exitPointerLock();
 }
 
@@ -994,8 +1383,14 @@ function updateEnemyBodyColor() {
     
     // Update existing enemy players
     gameState.players.forEach((player, id) => {
-        if (id !== gameState.socket.id && player.body) {
-            player.body.material.color.set(color);
+        if (id !== gameState.socket.id) {
+            if (player.body) {
+                player.body.material.color.set(color);
+            }
+            if (player.terminator && terminatorMaterials.skin) {
+                // tint skin color
+                terminatorMaterials.skin.color.set(color);
+            }
         }
     });
 }
@@ -1006,8 +1401,92 @@ function updateEnemyHeadColor() {
     
     // Update existing enemy players
     gameState.players.forEach((player, id) => {
-        if (id !== gameState.socket.id && player.head) {
-            player.head.material.color.set(color);
+        if (id !== gameState.socket.id) {
+            if (player.head) {
+                player.head.material.color.set(color);
+            }
+            if (player.terminator && terminatorMaterials.skin) {
+                // optionally tint the skin color as head color when using terminator
+                terminatorMaterials.skin.color.set(color);
+            }
+        }
+    });
+}
+
+// briefly flash damage on a player mesh
+function applyDamageEffect(player, damage) {
+    // flash red overlay
+    if (player.body && player.body.material) {
+        const orig = player.body.material.color.clone();
+        player.body.material.color.set(0xff3333);
+        setTimeout(() => {
+            if (player.body && player.body.material) player.body.material.color.copy(orig);
+        }, 200);
+    }
+    if (player.terminator) {
+        // temporarily switch some parts to damaged skin material
+        const originals = [];
+        player.terminator.mesh.traverse((m) => {
+            if (m.isMesh && m.material !== terminatorMaterials.endoskeleton) {
+                originals.push({ mesh: m, mat: m.material });
+                m.material = terminatorMaterials.damagedSkin;
+            }
+        });
+        setTimeout(() => {
+            originals.forEach(o => { if (o.mesh) o.mesh.material = o.mat; });
+        }, 400);
+    }
+    // optional: add particle or shake effect here
+}
+
+function updateUseTerminatorSkin() {
+    playerSettings.useTerminatorSkin = document.getElementById('terminatorSkin').checked;
+    // rebuild all remote players so the correct model is used
+    const backup = [];
+    gameState.players.forEach((player, id) => {
+        if (id !== gameState.socket.id) {
+            backup.push({ id, username: player.username, position: player.mesh.position.clone() });
+            removePlayer(id);
+        }
+    });
+    backup.forEach(p => createPlayer(p.id, { username: p.username, position: p.position }));
+    applyWireframeSetting();
+}
+
+function updateTerminatorWireframe() {
+    playerSettings.terminatorWireframe = document.getElementById('terminatorWireframe').checked;
+    applyWireframeSetting();
+}
+
+function applyWireframeSetting() {
+    gameState.players.forEach((player, id) => {
+        if (player.terminator) {
+            player.terminator.mesh.traverse(m => {
+                if (m.isMesh) m.material.wireframe = !!playerSettings.terminatorWireframe;
+            });
+        }
+    });
+}
+
+function animateTerminatorForPlayers(time) {
+    gameState.players.forEach((player, id) => {
+        if (player.terminator) {
+            // always perform head/eye scanning to confuse
+            animateTerminatorHeadScan(player.terminator.parts, time);
+
+            let movement = 0;
+            if (player.lastPosition) {
+                movement = player.mesh.position.distanceTo(player.lastPosition);
+            }
+            if (movement > 0.01) {
+                // walking animation for limbs/torso
+                animateTerminatorWalk(player.terminator.parts, time);
+            } else {
+                // standing still: idle animation for limbs/torso
+                animateTerminatorIdle(player.terminator.parts, time);
+            }
+
+            player.lastPosition = player.mesh.position.clone();
         }
     });
 }

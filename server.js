@@ -776,11 +776,19 @@ io.on('connection', (socket) => {
         const shooter = voxelPlayers.get(socket.id);
         const shooterName = shooter ? shooter.username : 'Unknown';
         
+        // notify the victim so they can reduce health
         io.to(data.targetId).emit('playerHit', {
             damage: data.damage,
             position: data.position,
             killer: socket.id,
             killerName: shooterName
+        });
+        
+        // also broadcast to everyone (including shooter) that this player took damage
+        io.emit('playerDamaged', {
+            targetId: data.targetId,
+            damage: data.damage,
+            position: data.position
         });
     });
     
